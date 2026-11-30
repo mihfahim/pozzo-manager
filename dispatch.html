@@ -221,12 +221,12 @@ html.dark .pack-check{background:var(--in)}
     <button class="btn" id="stkClr" type="button" onclick="stkClearAll()" hidden style="width:100%;margin-top:8px">Clear all</button>
     <div id="stkMsg" class="stk-msg"></div>
   </section>
-  <p class="ver" id="dispVer">Pozzo Manager · Dispatch v9</p>
+  <p class="ver" id="dispVer">Pozzo Manager · Dispatch v10</p>
 </main>
 <div id="packModal" class="modal" hidden onclick="if(event.target===this)closePackWindow()"></div>
 <div id="themeModal" class="th-modal" hidden onclick="if(event.target===this)closeThemeModal()"></div>
 <script>
-const VER="v9";
+const VER="v10";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
 const tk=n=>"৳ "+Math.round(Number(n)||0).toLocaleString("en-US");

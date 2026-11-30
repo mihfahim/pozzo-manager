@@ -109,6 +109,24 @@ html.dark .modal{background:rgba(5,10,16,.72)}
 .ord-btn .meta{color:var(--mut);font-size:13px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ord-btn .side{text-align:right;flex:none}
 .ord-btn .amt{font-weight:700;font-size:15px}
+.entry-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px}
+.entry-tab{min-height:46px;padding:10px 12px;border-radius:16px;border:1.5px solid var(--line);background:var(--in);color:var(--mut);font:inherit;font-size:15px;font-weight:600;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+.entry-tab.on{background:var(--grn);border-color:var(--grn);color:var(--on-acc)}
+.price-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.price-chip{padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--in);color:var(--deep);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.price-chip.on{background:var(--bd);border-color:var(--grn);color:var(--grn)}
+.ac-wrap{position:relative}
+.ac-list{margin-top:6px;border:1px solid var(--line);border-radius:16px;background:var(--card);box-shadow:0 8px 24px rgba(15,30,45,.12);max-height:220px;overflow-y:auto}
+html.dark .ac-list{box-shadow:0 10px 26px rgba(0,0,0,.45)}
+.ac-opt{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;padding:11px 14px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--ink);font:inherit;font-size:15px;text-align:left;cursor:pointer}
+.ac-opt:last-child{border-bottom:0}
+.ac-opt:hover,.ac-opt:focus-visible{background:var(--bd);outline:none}
+.ac-name{font-weight:600;color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ac-meta{display:inline-flex;align-items:baseline;gap:6px;flex:none;white-space:nowrap}
+.ac-price{font-weight:700;color:var(--grn)}
+.ac-stk{color:var(--mut);font-size:12.5px}
+.parcel-box{margin-top:12px;padding:12px;border-radius:16px;border:1px solid var(--line);background:var(--sub)}
+.parcel-box .hint{margin:0 0 10px;font-size:14px}
 .ver{text-align:center;color:var(--mut);font-size:13px;margin:6px 0 0}
 .th-modal{position:fixed;inset:0;background:rgba(12,18,28,.55);backdrop-filter:blur(3px);display:flex;align-items:flex-end;justify-content:center;z-index:80;padding:0}
 .th-sheet{background:var(--card);color:var(--ink);width:100%;max-width:520px;border-radius:26px 26px 0 0;padding:10px 18px calc(20px + env(safe-area-inset-bottom,0px));max-height:88dvh;overflow-y:auto;border:1px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.28)}
@@ -136,12 +154,13 @@ html.dark .modal{background:rgba(5,10,16,.72)}
 .th-foot button.p{background:var(--grn);border-color:var(--grn);color:var(--on-acc)}
 @media (min-width:640px){.th-modal{align-items:center;padding:16px}.th-sheet{border-radius:26px;padding:16px 20px 22px}.th-handle{display:none}}
 [hidden]{display:none!important}
+@page{size:auto;margin:0}
 @media print{
-  body{background:#fff!important;color:#1c1b1f!important;padding:0;margin:0}
-  header,.bar,#ptr,.top,.hint,button,.row,.card h3,#mmsg{display:none!important}
-  main{max-width:100%;padding:0;margin:0}
-  .card{border:0;box-shadow:none;padding:0;margin:0;background:#fff!important}
-  #memoimg{border:0;border-radius:0;width:100%;max-width:100%;height:auto;display:block}
+  html,body{background:#fff!important;color:#1c1b1f!important;padding:4mm!important;margin:0!important}
+  header,.bar,#ptr,.top,.hint,button,.row,.card h3,#mmsg,.ver,.ok,#stockline,.warn,.err,#themeModal{display:none!important}
+  main{max-width:100%!important;width:100%!important;padding:0!important;margin:0!important}
+  .card{border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;background:#fff!important}
+  #memoimg{border:0!important;border-radius:0!important;width:100%!important;max-width:100%!important;max-height:calc(100vh - 10mm)!important;object-fit:contain!important;height:auto!important;display:block!important;margin:0 auto!important;break-inside:avoid;page-break-inside:avoid}
 }
 </style>
 </head>
@@ -157,7 +176,7 @@ html.dark .modal{background:rgba(5,10,16,.72)}
 <div id="themeModal" class="th-modal" hidden onclick="if(event.target===this)closeThemeModal()"></div>
 
 <script>
-const VER="v9";
+const VER="v10";
 const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/"/g,"&quot;");
 const num=v=>{const n=parseFloat(String(v).replace(/,/g,""));return isNaN(n)?0:n};
@@ -506,9 +525,14 @@ function saveCfg(){
 function home(){
   retryStock();
   O=null;DETAIL=null;RSTATE=null;EDIT=null;pvSeq++;resetBar();
+  seedCatalogFromCache();
   const c=cfg();
   $("#app").innerHTML=`${flash?`<div class="ok">${esc(flash)}</div>`:""}
-  <div class="top"><div><small>New order</small><h2>Paste the message</h2></div></div>
+  <div class="top"><div><small>New order</small><h2>Add an order</h2></div></div>
+  <div class="entry-tabs" role="tablist" aria-label="Order entry mode">
+    <button class="entry-tab on" type="button" role="tab" aria-selected="true" onclick="home()">&#128203; Paste message</button>
+    <button class="entry-tab" type="button" role="tab" aria-selected="false" onclick="openManualOrder()">&#9997; Manual order entry</button>
+  </div>
   <div class="card"><label for="msg" style="margin-top:0">Order confirmation message</label>
     <textarea id="msg" rows="12" placeholder="Order Confirmed&#10;Product 500&#10;Delivery Charge 80&#10;Total 580&#10;&#10;Delivery details&#10;Name&#10;01XXXXXXXXX&#10;Address"></textarea>
     <p id="perr" class="err" style="margin-top:10px"></p>
@@ -685,8 +709,13 @@ function renderEditOrderScreen(){
     <select id="ed_status" onchange="EDIT.status=this.value;edCalc()">
       ${["Active","Partial Return","Returned","Cancelled"].map(st=>`<option value="${st}" ${EDIT.status===st?"selected":""}>${st}</option>`).join("")}
     </select>
-    ${o.exported?`<label class="chk"><input type="checkbox" ${EDIT.clearExport?"checked":""} onchange="EDIT.clearExport=this.checked"><span>Clear parcel export mark (${esc(fmtDMYStamp(o.exported))}) so it can be re-exported</span></label>`:""}
-    <label class="chk"><input type="checkbox" ${EDIT.packed?"checked":""} onchange="EDIT.packed=this.checked"><span>Marked as packed in Dispatch</span></label>
+    ${o.exported?`<label class="chk"><input type="checkbox" ${EDIT.clearExport?"checked":""} onchange="EDIT.clearExport=this.checked"><span>Clear parcel export mark (${esc(fmtDMYStamp(o.exported))}) so batch export includes it again</span></label>`:""}
+    <label class="chk"><input type="checkbox" ${EDIT.packed?"checked":""} onchange="EDIT.packed=this.checked"><span>Marked as dispatched / packed in Dispatch</span></label>
+    <div class="parcel-box">
+      <p class="hint" id="ed_pstatus">${EDIT.exported?"Parcel export: <b>Exported ("+esc(fmtDMYStamp(EDIT.exported))+")</b>":"Parcel export: <b>Not exported yet</b>"}</p>
+      <button class="btn" type="button" id="ed_parcelBtn" onclick="exportEditedOrderParcel()">&#128230; ${EDIT.exported?"Export again for parcel entry (.xlsx)":"Export order for parcel entry (.xlsx)"}</button>
+      <p class="hint" id="ed_pmsg" style="margin:8px 0 0"></p>
+    </div>
   </div>
 
   <div class="card"><h3>Customer details</h3>
@@ -776,6 +805,62 @@ function edCalc(){
   $("#ed_cod").textContent=tk(cod);
   const b=$("#edbadge");
   if(b){b.textContent=EDIT.status;b.className=statusBadgeClass(EDIT.status)}
+}
+async function exportEditedOrderParcel(){
+  if(!EDIT)return;
+  const pmsg=$("#ed_pmsg"),btn=$("#ed_parcelBtn");
+  const setPM=(txt,isErr)=>{if(pmsg){pmsg.style.color=isErr?"var(--bad)":"var(--grn)";pmsg.textContent=txt}};
+  if(EDIT.status==="Cancelled"||EDIT.status==="Returned"){
+    return setPM("Cancelled or returned orders cannot be exported for parcel entry.",true);
+  }
+  const o=EDIT.origOrder;
+  const name=String(EDIT.name||"").trim();
+  const phone=String(EDIT.phone||"").trim();
+  const phone2=String(EDIT.phone2||"").trim();
+  const address=String(EDIT.address||"").trim();
+  if(!name||!phone||!address){
+    return setPM("Fill in customer name, phone, and address before exporting.",true);
+  }
+  const activeItems=(EDIT.items||[]).filter(i=>String(i.name||"").trim()&&(Number(i.qty)||0)>0);
+  if(!activeItems.length){
+    return setPM("Add at least one active product with quantity above 0.",true);
+  }
+  edCalc();
+  const cod=Math.max(0,(Number(EDIT.total)||0)-(Number(EDIT.advance)||0));
+  const note=activeItems.map(i=>fullItemName(i)+" ×"+(Number(i.qty)||0)).join("; ");
+  const invId=String(EDIT.id||o.id).trim();
+  if(btn){btn.disabled=true;btn.textContent="Preparing Excel…"}
+  setPM("Preparing parcel entry file…",false);
+  try{
+    if(typeof ExcelJS==="undefined")throw new Error("The Excel library did not load. Check your internet connection and try again.");
+    const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet("Sheet1");
+    const cols=[["Invoice",16],["Name",24],["Address",50],["Phone",15],["Amount",12],["Note",50],["Contact Name",16],["Contact Phone",15]];
+    ws.columns=cols.map(([h,w])=>({header:h,width:w}));
+    ws.getRow(1).font={bold:true};
+    ws.getColumn(4).numFmt="@";ws.getColumn(8).numFmt="@";
+    const r=ws.addRow([invId,name,address,String(phone),Number(cod),note,null,phone2?String(phone2):null]);
+    r.getCell(4).numFmt="@";r.getCell(8).numFmt="@";
+    const buf=await wb.xlsx.writeBuffer();
+    const a=document.createElement("a");
+    a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+    a.download="Pozzo Toys Parcel Entry "+invId+" "+fileDate()+".xlsx";
+    document.body.appendChild(a);a.click();a.remove();
+    const mk=await callScript({action:"mark",ids:[o.id],today:today()});
+    if(mk&&mk.ok){
+      const stamp=mk.stamp||today();
+      EDIT.exported=stamp;o.exported=stamp;EDIT.clearExport=false;
+      postOrderDirty(o.id);
+      const pst=$("#ed_pstatus");
+      if(pst)pst.innerHTML="Parcel export: <b>Exported ("+esc(fmtDMYStamp(stamp))+")</b>";
+      setPM("Downloaded parcel entry file for "+invId+" (COD "+tk(cod)+") and updated export stamp.",false);
+    }else{
+      setPM("Downloaded parcel entry file for "+invId+" (COD "+tk(cod)+").",false);
+    }
+  }catch(err){
+    setPM(err&&err.message?err.message:"Could not export parcel file.",true);
+  }finally{
+    if(btn){btn.disabled=false;btn.innerHTML="&#128230; "+(EDIT.exported?"Export again for parcel entry (.xlsx)":"Export order for parcel entry (.xlsx)")}
+  }
 }
 
 async function submitEditOrder(){
@@ -1102,13 +1187,302 @@ async function submitReturnOrder(){
   </div>`;
 }
 
+/* ---------- catalog & manual order entry ---------- */
+let CATALOG=[],CATALOG_TS=0,CATALOG_LOADING=false;
+function setCatalogProducts(list){
+  CATALOG=(Array.isArray(list)?list:[])
+    .filter(p=>p&&!p.archived&&p.name)
+    .map(p=>({
+      id:String(p.id||""),
+      name:String(p.name||"").trim(),
+      price:Number(p.price)||0,
+      prices:Array.isArray(p.prices)&&p.prices.length?p.prices.map(Number).filter(x=>!isNaN(x)&&x>=0):[Number(p.price)||0],
+      stock:Number(p.stock)||0,
+      aliases:String(p.aliases||"")
+    }))
+    .sort((a,b)=>a.name.localeCompare(b.name));
+}
+function seedCatalogFromCache(){
+  try{
+    const raw=localStorage.getItem("pt_stock_cache")||sessionStorage.getItem("pt_stock_cache");
+    if(!raw)return false;
+    const p=JSON.parse(raw);
+    if(p&&p.data&&Array.isArray(p.data.products)){
+      setCatalogProducts(p.data.products);
+      CATALOG_TS=Number(p.ts)||Date.now();
+      return true;
+    }
+  }catch(e){}
+  return false;
+}
+seedCatalogFromCache();
+async function ensureCatalog(force){
+  if(!force&&CATALOG.length&&Date.now()-CATALOG_TS<180000)return;
+  if(CATALOG_LOADING)return;
+  const c=cfg();if(!c.url||!c.key)return;
+  CATALOG_LOADING=true;
+  try{
+    const j=await callScript({action:"stockload",fresh:false,today:today()});
+    if(j&&j.ok&&Array.isArray(j.products)){
+      setCatalogProducts(j.products);
+      CATALOG_TS=Date.now();
+      try{
+        const s=JSON.stringify({ts:CATALOG_TS,data:j});
+        localStorage.setItem("pt_stock_cache",s);
+        try{sessionStorage.setItem("pt_stock_cache",s)}catch(e){}
+      }catch(e){}
+      if(O&&O.mode==="manual"){
+        const act=document&&document.activeElement;
+        const editingItem=act&&act.id&&/^(?:psel|pname|pvar|pqty|pprice)\d+$/.test(act.id);
+        if(!editingItem){
+          manualItems();
+          calc();
+        }else{
+          const m=act.id.match(/^pname(\d+)$/);
+          if(m)renderProductSuggestions(Number(m[1]),act.value);
+        }
+        const cs=$("#catStatus");
+        if(cs)cs.textContent=CATALOG.length+" active products loaded from Stock";
+      }
+    }
+  }finally{CATALOG_LOADING=false}
+}
+function findCatalogProduct(val){
+  const q=String(val||"").trim().toLowerCase();
+  if(!q)return null;
+  let hit=CATALOG.find(p=>p.name.toLowerCase()===q||p.id.toLowerCase()===q);
+  if(hit)return hit;
+  return CATALOG.find(p=>p.aliases&&p.aliases.split(/[,;|]/).some(a=>a.trim().toLowerCase()===q))||null;
+}
+function matchingCatalogProducts(val){
+  const q=String(val||"").trim().toLowerCase();
+  if(!q)return [];
+  const words=q.split(/\s+/).filter(Boolean);
+  const scored=[];
+  for(const p of CATALOG){
+    const nm=p.name.toLowerCase();
+    const id=p.id.toLowerCase();
+    const als=p.aliases?p.aliases.split(/[,;|]/).map(a=>a.trim().toLowerCase()).filter(Boolean):[];
+    let rank=-1;
+    if(nm===q||id===q||als.includes(q))rank=0;
+    else if(nm.startsWith(q))rank=1;
+    else if(nm.includes(q))rank=2;
+    else if(id.startsWith(q))rank=3;
+    else if(id.includes(q)||als.some(a=>a.includes(q)))rank=4;
+    else if(words.length>1){
+      const hay=nm+" "+id+" "+als.join(" ");
+      if(words.every(w=>hay.includes(w)))rank=5;
+    }
+    if(rank>=0)scored.push({p,rank});
+  }
+  scored.sort((a,b)=>a.rank-b.rank||a.p.name.localeCompare(b.p.name));
+  return scored.slice(0,8).map(x=>x.p);
+}
+let PSUG_HIDE_TMR=null;
+function showProductSuggestions(i){
+  if(PSUG_HIDE_TMR){clearTimeout(PSUG_HIDE_TMR);PSUG_HIDE_TMR=null}
+  const nm=$("#pname"+i);
+  if(nm)renderProductSuggestions(i,nm.value);
+}
+function hideProductSuggestions(i){
+  if(PSUG_HIDE_TMR)clearTimeout(PSUG_HIDE_TMR);
+  PSUG_HIDE_TMR=setTimeout(()=>{
+    const box=$("#psug"+i);
+    if(box)box.hidden=true;
+  },180);
+}
+function renderProductSuggestions(i,val){
+  const box=$("#psug"+i);if(!box)return;
+  const q=String(val||"").trim().toLowerCase();
+  const matches=matchingCatalogProducts(val);
+  if(!q||!matches.length||(matches.length===1&&matches[0].name.toLowerCase()===q)){
+    box.innerHTML="";
+    box.hidden=true;
+    return;
+  }
+  box.innerHTML=matches.map(p=>{
+    const idx=CATALOG.indexOf(p);
+    return `<button type="button" class="ac-opt" onmousedown="event.preventDefault()" onclick="pickCatalogSuggestionIdx(${i},${idx})"><span class="ac-name">${esc(p.name)}</span><span class="ac-meta"><span class="ac-price">${tk(p.price)}</span><small class="ac-stk">(${p.stock} left)</small></span></button>`;
+  }).join("");
+  box.hidden=false;
+}
+function pickCatalogSuggestionIdx(i,catIdx){
+  const p=CATALOG[catIdx];
+  if(p)pickCatalogSuggestion(i,p.id);
+}
+function pickCatalogSuggestion(i,pid){
+  if(PSUG_HIDE_TMR){clearTimeout(PSUG_HIDE_TMR);PSUG_HIDE_TMR=null}
+  if(!O||!O.items[i])return;
+  const p=CATALOG.find(x=>x.id===pid);
+  if(!p)return;
+  O.items[i]._pid=p.id;
+  O.items[i].name=p.name;
+  O.items[i].price=Number(p.price)||0;
+  manualItems();
+  calc();
+}
+function openManualOrder(){
+  pvSeq++;
+  seedCatalogFromCache();
+  O={
+    mode:"manual",
+    date:today(),
+    id:"",
+    idPreview:"",
+    idAuto:true,
+    reqId:makeReqId("ord"),
+    saveUncertain:false,
+    name:"",
+    phone:"",
+    phone2:"",
+    address:"",
+    items:[{name:"",variant:"",qty:1,price:0,_pid:""}],
+    discount:0,
+    delivery:0,
+    advance:0,
+    notes:[],
+    unread:[],
+    raw:"",
+    msgTotal:null
+  };
+  renderManualOrder();
+  previewId();
+  ensureCatalog(false);
+}
+function renderManualOrder(){
+  if(!O||O.mode!=="manual"){home();return}
+  try{if(typeof window!=="undefined"&&window.scrollTo)window.scrollTo(0,0)}catch(e){}
+  $("#app").innerHTML=`<div class="top"><div><small>New order</small><h2>Manual order entry</h2></div><span class="badge" id="badge">Manual entry</span></div>
+  <div class="entry-tabs" role="tablist" aria-label="Order entry mode">
+    <button class="entry-tab" type="button" role="tab" aria-selected="false" onclick="home()">&#128203; Paste message</button>
+    <button class="entry-tab on" type="button" role="tab" aria-selected="true" onclick="openManualOrder()">&#9997; Manual order entry</button>
+  </div>
+  <p id="err" class="err"></p>
+  <div id="warnbox" class="warn bad" hidden></div>
+
+  <div class="card"><h3>Order</h3><p class="hint">The ID shown is a preview. Type your own ID only if you need a custom SN.</p>
+    <div class="row"><div><label for="oid">Order ID</label><input id="oid" placeholder="Set when saved" value="${esc(O.id)}" oninput="idTyped(this.value)"></div>
+    <div><label for="m_date">Date</label><div class="date-wrap"><span class="date-face"><span class="date-val">${esc(fmtDMY(O.date))}</span><span aria-hidden="true">&#128197;</span></span><input id="m_date" type="date" value="${O.date}" onclick="try{this.showPicker&&this.showPicker()}catch(e){}" oninput="O.date=this.value;syncDateFace(this);if(O.idAuto&&this.value)previewId()" onchange="syncDateFace(this)"></div></div></div></div>
+
+  <div class="card"><h3>Customer details</h3>
+    <label for="m_name">Customer name</label><input id="m_name" value="${esc(O.name)}" placeholder="Full name" oninput="O.name=this.value">
+    <label for="m_phone">Phone number</label><input id="m_phone" inputmode="tel" value="${esc(O.phone)}" placeholder="01XXXXXXXXX" oninput="O.phone=this.value.trim()">
+    <label for="m_phone2">Second phone number (optional)</label><input id="m_phone2" inputmode="tel" value="${esc(O.phone2||"")}" placeholder="Optional" oninput="O.phone2=this.value.trim()">
+    <label for="addr">Full delivery address</label><textarea rows="3" id="addr" placeholder="House, road, area, thana, district" oninput="O.address=this.value;grow(this)">${esc(O.address)}</textarea></div>
+
+  <div class="card"><h3>Products</h3>
+    <p class="hint" id="catStatus" style="margin-bottom:10px">${CATALOG.length?CATALOG.length+" active products loaded from Stock · Pick from the list or type any name.":"Type any product name or refresh from Stock to populate the dropdown."}</p>
+    <div id="items"></div>
+    <button class="btn" type="button" onclick="manualAddItem()">+ Add product</button></div>
+
+  <div class="card"><h3>Order summary</h3><p class="hint">Grand total = product subtotal − discount + delivery charge</p>
+    <div class="sum m"><span>Product subtotal</span><span id="st"></span></div>
+    <div class="sum"><span>Discount</span><input id="m_disc" inputmode="numeric" value="${O.discount}" oninput="O.discount=num(this.value);calc()"></div>
+    <div class="sum"><span>Delivery charge</span><input id="m_del" inputmode="numeric" value="${O.delivery}" oninput="O.delivery=num(this.value);calc()"></div>
+    <div class="sum g"><span>Grand total</span><span id="gt"></span></div>
+    <div class="sum"><span>Advance paid</span><input id="m_adv" inputmode="numeric" value="${O.advance||0}" oninput="O.advance=num(this.value);calc()"></div>
+    <div class="sum g"><span>COD to collect</span><span id="cod"></span></div></div>
+
+  <div class="card"><h3>Cash memo preview</h3><p class="hint">Updates live as you enter items and totals.</p>
+    <img id="pvmemo" alt="" style="width:100%;border:1px solid var(--line);border-radius:12px;min-height:80px"></div>
+  <p class="ver">Pozzo Manager · Sales ${VER}</p>`;
+
+  setBar(true,"← Start over",home,"✓ Confirm & save",saveOrder,false);
+  manualItems();
+  const addr=$("#addr");if(addr)grow(addr);
+  calc();
+}
+function manualItems(){
+  if(!O||O.mode!=="manual")return;
+  const el=$("#items");if(!el)return;
+  el.innerHTML=O.items.map((it,i)=>{
+    const matched=it._pid?CATALOG.find(p=>p.id===it._pid):findCatalogProduct(it.name);
+    const pidVal=matched?matched.id:"";
+    const altPrices=matched&&matched.prices&&matched.prices.length>1?matched.prices:[];
+    return `<div class="pr"><div class="h"><span>Product ${i+1}</span><button type="button" onclick="manualRmItem(${i})">Remove</button></div>
+      <label style="margin:0 0 6px;color:var(--mut);font-size:14px">Select from catalog</label>
+      <select id="psel${i}" onchange="onSelectCatalogProduct(${i},this.value)" style="margin-bottom:10px">
+        <option value="">-- Choose from list (${CATALOG.length}) --</option>
+        ${CATALOG.map(p=>`<option value="${esc(p.id)}"${pidVal===p.id?" selected":""}>${esc(p.name)} — ${tk(p.price)} (${p.stock} left)</option>`).join("")}
+      </select>
+      <label style="margin:0 0 6px;color:var(--mut);font-size:14px">Or type product name or code</label>
+      <div class="ac-wrap">
+        <input id="pname${i}" autocomplete="off" value="${esc(it.name)}" onfocus="showProductSuggestions(${i})" onblur="hideProductSuggestions(${i})" oninput="onTypeProductName(${i},this.value)" placeholder="Type product name or code…">
+        <div class="ac-list" id="psug${i}" hidden></div>
+      </div>
+      <div id="pchips${i}">${altPrices.length?`<div class="price-chips">${altPrices.map(pr=>`<button type="button" class="price-chip${Number(it.price)===pr?" on":""}" onclick="setManualItemPrice(${i},${pr})">${tk(pr)}</button>`).join("")}</div>`:""}</div>
+      <label style="margin:10px 0 6px;color:var(--mut);font-size:14px">Variant (color / size — optional)</label>
+      <input id="pvar${i}" value="${esc(it.variant||"")}" oninput="O.items[${i}].variant=this.value;memoPreview()" placeholder="e.g. Yellow, Pink, Large">
+      <div class="grid"><div><label>Qty</label><input id="pqty${i}" inputmode="numeric" value="${it.qty}" oninput="O.items[${i}].qty=num(this.value);calc()"></div>
+      <div><label>Unit price</label><input id="pprice${i}" inputmode="numeric" value="${it.price}" oninput="O.items[${i}].price=num(this.value);calc()"></div>
+      <div><label>Subtotal</label><div class="sub" id="s${i}"></div></div></div></div>`;
+  }).join("");
+}
+function onSelectCatalogProduct(i,pid){
+  if(!O||!O.items[i])return;
+  if(!pid){O.items[i]._pid="";return}
+  const p=CATALOG.find(x=>x.id===pid);
+  if(!p)return;
+  O.items[i]._pid=p.id;
+  O.items[i].name=p.name;
+  O.items[i].price=Number(p.price)||0;
+  manualItems();
+  calc();
+}
+function renderPriceChips(i,matched){
+  const ch=$("#pchips"+i);if(!ch||!O||!O.items[i])return;
+  const altPrices=matched&&matched.prices&&matched.prices.length>1?matched.prices:[];
+  ch.innerHTML=altPrices.length?`<div class="price-chips">${altPrices.map(pr=>`<button type="button" class="price-chip${Number(O.items[i].price)===pr?" on":""}" onclick="setManualItemPrice(${i},${pr})">${tk(pr)}</button>`).join("")}</div>`:"";
+}
+function onTypeProductName(i,val){
+  if(!O||!O.items[i])return;
+  O.items[i].name=val;
+  const hit=findCatalogProduct(val);
+  if(hit){
+    O.items[i]._pid=hit.id;
+    O.items[i].name=hit.name;
+    O.items[i].price=Number(hit.price)||0;
+    const sel=$("#psel"+i),pr=$("#pprice"+i),nm=$("#pname"+i);
+    if(sel)sel.value=hit.id;
+    if(pr)pr.value=O.items[i].price;
+    if(nm&&val.trim().toLowerCase()!==hit.name.toLowerCase())nm.value=hit.name;
+    renderPriceChips(i,hit);
+    renderProductSuggestions(i,O.items[i].name);
+  }else{
+    O.items[i]._pid="";
+    const sel=$("#psel"+i);if(sel)sel.value="";
+    renderPriceChips(i,null);
+    renderProductSuggestions(i,val);
+  }
+  calc();
+}
+function setManualItemPrice(i,pr){
+  if(!O||!O.items[i])return;
+  O.items[i].price=Number(pr)||0;
+  manualItems();
+  calc();
+}
+function manualAddItem(){
+  if(!O||O.mode!=="manual")return;
+  O.items.push({name:"",variant:"",qty:1,price:0,_pid:""});
+  manualItems();
+  calc();
+}
+function manualRmItem(i){
+  if(!O||O.mode!=="manual")return;
+  if(O.items.length<=1){const e=$("#err");if(e)e.textContent="An order must keep at least 1 product line.";return}
+  O.items.splice(i,1);
+  manualItems();
+  calc();
+}
+
 /* ---------- new order review screen ---------- */
 function readMsg(){
   const t=$("#msg").value.trim();
   if(!t){$("#perr").textContent="Paste a message first.";return}
   const r=parseMsg(t);
   if(!r.items.length){$("#perr").textContent="No products found between \"Order Confirmed\" and \"Delivery details\".";return}
-  O=Object.assign(r,{date:today(),id:"",idPreview:"",idAuto:true,reqId:makeReqId("ord"),saveUncertain:false});O.advance=O.advance||0;
+  O=Object.assign(r,{mode:"msg",date:today(),id:"",idPreview:"",idAuto:true,reqId:makeReqId("ord"),saveUncertain:false});O.advance=O.advance||0;
   review();previewId();
 }
 async function previewId(){
@@ -1147,7 +1521,8 @@ function review(){
     ${O.cod!=null?`<div class="sum m"><span>COD from message</span><span>${tk(O.cod)}</span></div>`:""}</div>
   <div class="card"><h3>Cash memo preview</h3><p class="hint">Preview only. The final order ID is set when you save. Download the memo after saving.</p>
     <img id="pvmemo" alt="" style="width:100%;border:1px solid var(--line);border-radius:12px;min-height:80px"></div>
-  <div class="card"><h3 style="margin-bottom:14px">Original message</h3><pre>${esc(O.raw)}</pre></div>`;
+  <div class="card"><h3 style="margin-bottom:14px">Original message</h3><pre>${esc(O.raw)}</pre></div>
+  <p class="ver">Pozzo Manager · Sales ${VER}</p>`;
   setBar(true,"← Start over",home,"✓ Confirm & save",saveOrder,false);
   items();grow($("#addr"));calc();
 }
@@ -1180,12 +1555,19 @@ function calc(){
   O.advance=O.advance||0;
   $("#st").textContent=tk(O.sub);$("#gt").textContent=tk(O.total);
   $("#cod").textContent=tk(Math.max(0,O.total-O.advance));
-  $("#mt").textContent=O.msgTotal==null?"not in message":tk(O.msgTotal);
+  const mt=$("#mt");if(mt)mt.textContent=O.msgTotal==null?"not in message":tk(O.msgTotal);
   const b=$("#badge"),w=$("#warnbox"),issue=totalsIssue();
   const exp=O.msgTotal==null?null:O.msgTotal+(O.afterAdvance?O.advance:0);
-  if(!issue){b.textContent=O.msgTotal==null?"No total to check":"Totals match";b.className="badge"}
-  else{b.textContent=O.msgTotal===0?"Total is 0":(exp!=null&&Math.abs(O.total-exp)>=0.5?"Differs by "+tk(Math.abs(O.total-exp)):"Check advance");b.className="badge bad"}
-  w.hidden=!issue;w.textContent=issue;
+  if(b){
+    if(!issue){
+      b.textContent=O.mode==="manual"?"Manual entry":(O.msgTotal==null?"No total to check":"Totals match");
+      b.className="badge";
+    }else{
+      b.textContent=O.msgTotal===0?"Total is 0":(exp!=null&&Math.abs(O.total-exp)>=0.5?"Differs by "+tk(Math.abs(O.total-exp)):"Check advance");
+      b.className="badge bad";
+    }
+  }
+  if(w){w.hidden=!issue;w.textContent=issue}
   memoPreview();
 }
 function fullItemName(it){
