@@ -234,7 +234,7 @@ function syncDateFace(el){
 }
 const cfg=()=>{try{return JSON.parse(localStorage.getItem("pt_cfg")||"{}")}catch(e){return{}}};
 let CHAIN=Promise.resolve(),INFLIGHT=0;
-const READ_ACTIONS={stockload:1,detail:1,purchases:1,tocheck:1,issues:1,products:1,purchaseplan:1,importplan:1};
+const READ_ACTIONS={stockload:1,detail:1,purchases:1,getpurchase:1,tocheck:1,issues:1,products:1,purchaseplan:1,importplan:1};
 const busy=()=>{const b=$("#busy");if(b)b.hidden=INFLIGHT===0};
 function api(payload){
   INFLIGHT++;busy();
@@ -267,7 +267,7 @@ function postStockDirty(){
 let S={products:[],counts:{units:0,value:0,low:0,tocheck:0,issues:0},suppliers:[],url:"",predictiveAlerts:[],fastRunners:[]};
 let PLAN=null,IPLAN=null;
 const initH=String(typeof location!=="undefined"?location.hash:"").replace(/^#/,"");
-let loadErr="",view="main",tab=(initH==="issues"?"issues":(initH==="check"?"check":"stock")),fl=(initH==="low"||initH==="out"||initH==="pred"||initH==="fast"||initH==="arch")?initH:"all",q="",openId=null,rowLim=50,CHK=[],ISS=[],RRET=[],HIST={},PUR=null,RECENT=[],IMP=null;
+let loadErr="",view="main",tab=(initH==="issues"?"issues":(initH==="check"?"check":"stock")),fl=(initH==="low"||initH==="out"||initH==="pred"||initH==="fast"||initH==="arch")?initH:"all",q="",openId=null,rowLim=50,CHK=[],ISS=[],RRET=[],HIST={},PUR=null,RECENT=[],IMP=null,PQ="",PF="active",PLOAD=false,PERR="";
 const prod=id=>S.products.find(p=>p.id===id);
 const stat=p=>p.stock<=0?"out":p.stock<=p.low?"low":"ok";
 const ui={};
@@ -400,6 +400,7 @@ async function load(fresh){
 function render(){
   $("#bar").hidden=view!=="main";
   if(view==="purchase")return renderPurchase();
+  if(view==="purchases")return renderPurchasesView();
   if(view==="import")return renderImport();
   if(view==="pconfirm")return renderPConfirm();
   if(view==="iconfirm")return renderIConfirm();
@@ -934,6 +935,7 @@ ui.doOpenIssue=async()=>{
 ui.more=()=>{
   modal(`<h3>More</h3>
   <div class="acts" style="flex-direction:column">
+  <button class="btn" onclick="ui.close();ui.purchasesView()">Review &amp; edit purchases</button>
   <button class="btn" onclick="ui.close();ui.edit('')">Add a product</button>
   <button class="btn" onclick="ui.close();ui.importView()">Import stock list</button>
   <button class="btn" onclick="ui.close();ui.openIssue()">Open an issue</button>
@@ -941,15 +943,122 @@ ui.more=()=>{
   <button class="btn" onclick="ui.close()">Close</button></div><p class="note" style="margin-top:14px">Pozzo Stock ${VER}</p>`);
 };
 
+/* ---------- purchase review & edit ---------- */
+ui.purchasesView=async()=>{
+  view="purchases";
+  PLOAD=!RECENT.length;
+  PERR="";
+  render();
+  const j=await api({action:"purchases",limit:60});
+  PLOAD=false;
+  if(j&&j.ok){
+    RECENT=Array.isArray(j.items)?j.items:[];
+    PERR="";
+  }else{
+    PERR=errText((j&&j.error)||"Could not load purchases.");
+  }
+  if(view==="purchases"){
+    const box=$("#pCards");
+    if(box)box.innerHTML=renderPurchaseCardsHtml();
+    else renderPurchasesView();
+  }
+};
+ui.filterPurchases=()=>{
+  const box=$("#pCards");
+  if(box)box.innerHTML=renderPurchaseCardsHtml();
+};
+ui.setPFilter=f=>{PF=f;renderPurchasesView()};
+function filteredPurchases(){
+  const ql=String(PQ||"").trim().toLowerCase();
+  return (RECENT||[]).filter(r=>{
+    const st=String(r.status||"active").toLowerCase();
+    if(PF==="active"&&st==="voided")return false;
+    if(PF==="voided"&&st!=="voided")return false;
+    if(!ql)return true;
+    const hay=[r.id,r.supplier,r.date,fmtDMY(r.date),(r.lines||[]).join(" ")].join(" ").toLowerCase();
+    return hay.includes(ql);
+  });
+}
+function renderPurchaseCardsHtml(){
+  if(PLOAD)return `<div class="card big"><div class="skel w60"></div><div class="skel w40"></div></div><div class="card big"><div class="skel w60"></div><div class="skel w40"></div></div>`;
+  if(PERR)return `<div class="warnbox bad">${esc(PERR)}</div>`;
+  const list=filteredPurchases();
+  if(!list.length){
+    return `<div class="card big"><div class="empty">${PQ||PF!=="active"?"No matching purchases found.":"No active purchases recorded yet."}</div></div>`;
+  }
+  return list.map(r=>{
+    const isVoid=String(r.status||"").toLowerCase()==="voided";
+    const det=Array.isArray(r.details)&&r.details.length?r.details:null;
+    const linesHtml=det
+      ? `<table class="t" style="margin-top:8px"><tr><th>Product</th><th>Qty</th><th>Buy</th><th>Sell</th><th style="text-align:right">Total</th></tr>${det.map(d=>`<tr><td><b>${esc(d.name)}</b>${d.pid?`<br><small style="color:var(--mut)">${esc(d.pid)}</small>`:""}</td><td>${d.qty}</td><td>${tk(d.buy)}${d.extra?`<br><small style="color:var(--mut)">+${tk(d.extra)}</small>`:""}</td><td>${tk(d.sell)}</td><td style="text-align:right"><b>${tk(d.total)}</b></td></tr>`).join("")}</table>`
+      : `<div class="s" style="margin-top:6px">${esc((r.lines||[]).join(", "))}</div>`;
+    return `<div class="card big" style="margin-bottom:12px${isVoid?";opacity:.72":""}">
+      <div class="prow" style="align-items:flex-start">
+        <div style="min-width:0;flex:1">
+          <div class="cd">${esc(r.id)}${isVoid?' <span class="tag out">voided</span>':' <span class="tag fast">active</span>'}</div>
+          <div class="n" style="margin-top:2px">${esc(r.supplier||"Supplier")}</div>
+          <div class="s">${esc(fmtDMY(r.date))}</div>
+        </div>
+        <div style="text-align:right;flex:none">
+          <div style="font-weight:700;font-size:18px;font-family:Georgia,serif">${tk(r.total)}</div>
+          <div class="s">${(r.lines||[]).length} item${(r.lines||[]).length===1?"":"s"}</div>
+        </div>
+      </div>
+      ${linesHtml}
+      ${!isVoid?`<div class="acts"><button class="btn" type="button" onclick="ui.editPurchase('${esc(r.id)}')">&#9998; Edit purchase</button><button class="btn w" type="button" onclick="ui.voidP('${esc(r.id)}')">&#128465; Void / Delete…</button></div>`:""}
+    </div>`;
+  }).join("");
+}
+function renderPurchasesView(){
+  const chips=[["active","Active"],["all","All"],["voided","Voided"]];
+  $("#app").innerHTML=`<div class="top"><small>Purchase history</small><h2>Review purchases</h2></div>
+  <div class="card big">
+    <input id="pq" placeholder="Search ID, supplier, product, or date…" value="${esc(PQ)}" oninput="PQ=this.value;ui.filterPurchases()">
+    <div class="chips" style="margin-bottom:0">${chips.map(([k,n])=>`<button type="button" class="${PF===k?"on":""}" onclick="ui.setPFilter('${k}')">${n}</button>`).join("")}</div>
+  </div>
+  <div id="pCards">${renderPurchaseCardsHtml()}</div>
+  <div class="acts" style="margin-bottom:14px">
+    <button class="btn p" type="button" style="flex:1" onclick="ui.newPurchase()">+ New purchase</button>
+    <button class="btn" type="button" style="flex:1" onclick="ui.backMain()">&larr; Back to stock</button>
+  </div>
+  <p class="ver">Pozzo Stock ${VER}</p>`;
+}
+ui.editPurchase=async id=>{
+  let r=(RECENT||[]).find(x=>x.id===id);
+  if(!r||!Array.isArray(r.details)||!r.details.length){
+    const j=await api({action:"getpurchase",id:id});
+    if(j&&j.ok&&j.purchase)r=j.purchase;
+  }
+  if(!r)return toast("Could not load purchase "+id+".");
+  if(String(r.status||"").toLowerCase()==="voided")return toast("Voided purchases cannot be edited.");
+  const lines=(Array.isArray(r.details)&&r.details.length)?r.details.map(d=>({
+    name:d.name||"",qty:Number(d.qty)||1,buy:Number(d.buy)||0,sell:Number(d.sell)||0,extra:Number(d.extra)||0
+  })):[blankLine()];
+  const supName=String(r.supplier||"").trim();
+  const hasSup=S.suppliers.includes(supName);
+  PUR={
+    editId:r.id,
+    fromView:view,
+    date:r.date||today(),
+    supplier:hasSup?supName:"__new",
+    newSupplier:hasSup?"":supName,
+    lines:lines,
+    result:null
+  };
+  view="purchase";
+  render();
+  window.scrollTo(0,0);
+};
+
 /* ---------- purchase ---------- */
 const blankLine=()=>({name:"",qty:1,buy:0,sell:0,extra:0});
 ui.newPurchase=async()=>{
-  PUR={date:today(),supplier:S.suppliers[0]||"__new",newSupplier:"",lines:[blankLine()],result:null};
+  PUR={editId:"",fromView:view,date:today(),supplier:S.suppliers[0]||"__new",newSupplier:"",lines:[blankLine()],result:null};
   view="purchase";render();
-  const j=await api({action:"purchases"});
+  const j=await api({action:"purchases",limit:60});
   if(j.ok){
     RECENT=j.items;
-    if(view==="purchase"){
+    if(view==="purchase"&&!PUR.editId){
       const box=$("#recentPurchases");
       if(box)box.innerHTML=renderRecentPurchasesHtml();
       else renderPurchase();
@@ -957,12 +1066,16 @@ ui.newPurchase=async()=>{
   }
 };
 function renderRecentPurchasesHtml(){
-  return RECENT.length?`<div class="card big"><h3>Recent purchases</h3>${RECENT.map(r=>`<div class="card" style="margin:10px 0 0"><div class="prow"><div><div class="n">${esc(r.id)} · ${esc(r.supplier)}</div><div class="s">${esc(fmtDMY(r.date))} · ${tk(r.total)}${r.status==="voided"?" · voided":""}</div><div class="s">${esc(r.lines.join(", "))}</div></div>${r.status!=="voided"?`<button class="btn w" onclick="ui.voidP('${r.id}')">Void</button>`:""}</div></div>`).join("")}</div>`:"";
+  return RECENT.length?`<div class="card big"><h3>Recent purchases</h3>${RECENT.slice(0,15).map(r=>`<div class="card" style="margin:10px 0 0"><div class="prow"><div><div class="n">${esc(r.id)} · ${esc(r.supplier)}</div><div class="s">${esc(fmtDMY(r.date))} · ${tk(r.total)}${r.status==="voided"?" · voided":""}</div><div class="s">${esc(r.lines.join(", "))}</div></div>${r.status!=="voided"?`<div style="display:flex;gap:6px;flex:none"><button class="btn" type="button" onclick="ui.editPurchase('${esc(r.id)}')">Edit</button><button class="btn w" type="button" onclick="ui.voidP('${esc(r.id)}')">Void</button></div>`:""}</div></div>`).join("")}</div>`:"";
 }
 function renderPurchase(){
   const sup=S.suppliers;
-  $("#app").innerHTML=`<div class="top"><small>Stock in</small><h2>New purchase</h2></div>
+  const isEdit=!!(PUR&&PUR.editId);
+  const backAction=isEdit&&PUR.fromView==="purchases"?"ui.purchasesView()":"ui.backMain()";
+  const backLabel=isEdit&&PUR.fromView==="purchases"?"&larr; Back to purchases":"Back to stock";
+  $("#app").innerHTML=`<div class="top"><small>${isEdit?"Edit purchase":"Stock in"}</small><h2>${isEdit?esc(PUR.editId):"New purchase"}</h2></div>
   <p id="err" class="err"></p>
+  ${isEdit?`<div class="warnbox" style="margin-bottom:12px">Editing <b>${esc(PUR.editId)}</b>. Saving adjusts product stock and average cost automatically.</div>`:""}
   <div class="card big"><h3>Purchase</h3>
     <label>Date</label><div class="date-wrap"><span class="date-face"><span class="date-val">${esc(fmtDMY(PUR.date))}</span><span aria-hidden="true">&#128197;</span></span><input type="date" value="${PUR.date}" onclick="try{this.showPicker&&this.showPicker()}catch(e){}" oninput="PUR.date=this.value;syncDateFace(this)" onchange="syncDateFace(this)"></div>
     <label>Supplier</label><select id="purSupSel" onchange="PUR.supplier=this.value;renderPurchase()">${sup.map(s=>`<option ${s===PUR.supplier?"selected":""}>${esc(s)}</option>`).join("")}<option value="__new" ${PUR.supplier==="__new"?"selected":""}>+ Add new supplier…</option></select>
@@ -973,10 +1086,11 @@ function renderPurchase(){
     <div class="sum m"><span>Products (buying price)</span><span id="t1"></span></div>
     <div class="sum m"><span>Additional costs</span><span id="t2"></span></div>
     <div class="sum g"><span>Total cost</span><span id="t3"></span></div></div>
-  <div class="acts" style="margin-bottom:14px"><button class="btn p f" style="flex:1" onclick="ui.savePurchase()">Review purchase &rarr;</button></div>
-  <button class="btn f" style="margin-bottom:14px" onclick="ui.backMain()">Back to stock</button>
+  <div class="acts" style="margin-bottom:14px"><button class="btn p f" style="flex:1" onclick="ui.savePurchase()">${isEdit?"Review &amp; save changes &rarr;":"Review purchase &rarr;"}</button></div>
+  <button class="btn f" style="margin-bottom:14px" onclick="${backAction}">${backLabel}</button>
+  ${isEdit?`<div class="card big" style="border-color:#e8bfae"><h3 style="color:var(--bad)">Danger zone</h3><p class="note" style="margin:0 0 10px">Voiding subtracts the stock this purchase added. You must type <b>delete</b> or <b>void</b> to confirm.</p><button class="btn w f" type="button" onclick="ui.voidP('${esc(PUR.editId)}')">&#128465; Void / Delete purchase…</button></div>`:""}
   <div id="result"></div>
-  <div id="recentPurchases">${renderRecentPurchasesHtml()}</div>
+  ${isEdit?"":`<div id="recentPurchases">${renderRecentPurchasesHtml()}</div>`}
   <datalist id="plist">${S.products.filter(p=>!p.archived).map(p=>`<option value="${esc(p.name)}">`).join("")}</datalist>`;
   drawLines();
 }
@@ -1030,14 +1144,14 @@ ui.savePurchase=async()=>{
   }
   const pj=await api({action:"purchaseplan",lines:used.map(l=>({name:l.name}))});
   if(!pj.ok)return bad(errText(pj.error));
-  PLAN={sup:sup,used:used,plan:pj.lines,
+  PLAN={editId:PUR.editId||"",fromView:PUR.fromView||"",sup:sup,used:used,plan:pj.lines,
     choice:pj.lines.map(l=>l.status==="exact"?{pid:l.product.id}:l.status==="new"?{new:true,letters:l.letters}:null),
-    req:"pu"+Date.now().toString(36)+Math.random().toString(36).slice(2,7)};
+    req:(PUR.editId?"pe":"pu")+Date.now().toString(36)+Math.random().toString(36).slice(2,7)};
   view="pconfirm";render();window.scrollTo(0,0);
 };
 function pcBlock(p,u){
   return `<div class="cd big">${esc(p.id)}</div><div class="n" style="font-weight:600;font-size:17px">${esc(p.name)}</div>
-  <div class="s" style="color:var(--mut);font-size:14px">In stock ${p.stock} &rarr; <b>${p.stock+u.qty}</b> · sells at ${tk(p.price)}${u.sell!==p.price?` <span class="tag low">new price ${tk(u.sell)}</span>`:""}</div>`;
+  <div class="s" style="color:var(--mut);font-size:14px">${PLAN&&PLAN.editId?"Current stock "+p.stock:"In stock "+p.stock+" &rarr; <b>"+(p.stock+u.qty)+"</b>"} · sells at ${tk(p.price)}${u.sell!==p.price?` <span class="tag low">new price ${tk(u.sell)}</span>`:""}</div>`;
 }
 function pcRow(l,i){
   const u=PLAN.used[i],c=PLAN.choice[i];
@@ -1056,11 +1170,12 @@ function pcRow(l,i){
   return h;
 }
 function renderPConfirm(){
-  $("#app").innerHTML=`<div class="top"><small>Check before saving</small><h2>Confirm products</h2></div>
-  <p class="note" style="margin:0 0 12px">Nothing is saved until you tap Confirm. Check each code and name against your notebook.</p>
+  const isEdit=!!(PLAN&&PLAN.editId);
+  $("#app").innerHTML=`<div class="top"><small>${isEdit?"Confirm purchase edits":"Check before saving"}</small><h2>${isEdit?"Save "+esc(PLAN.editId):"Confirm products"}</h2></div>
+  <p class="note" style="margin:0 0 12px">${isEdit?"Nothing is updated until you tap Save. Stock quantities and average costs will adjust to match the edited purchase.":"Nothing is saved until you tap Confirm. Check each code and name against your notebook."}</p>
   <p id="err" class="err"></p>
   ${PLAN.plan.map(pcRow).join("")}
-  <div class="acts" style="margin-bottom:14px"><button class="btn p f" style="flex:1" onclick="ui.confirmPurchase()">&#10003; Confirm all and save</button></div>
+  <div class="acts" style="margin-bottom:14px"><button class="btn p f" style="flex:1" onclick="ui.confirmPurchase()">&#10003; ${isEdit?"Save purchase changes":"Confirm all and save"}</button></div>
   <button class="btn f" style="margin-bottom:14px" onclick="ui.pBack()">&larr; Back to edit</button>`;
 }
 ui.pPick=(i,pid)=>{PLAN.choice[i]={pid:pid};renderPConfirm()};
@@ -1077,32 +1192,77 @@ ui.confirmPurchase=async()=>{
     if(c.new&&String(c.letters||"").length!==4)return bad("“"+u.name+"”: type 4 English letters for the new product code.");
     lines.push(Object.assign({},u,c.pid?{pid:c.pid}:{letters:c.letters}));
   }
+  const isEdit=!!PLAN.editId;
   const btn=document.querySelector(".acts .btn.p");if(btn){btn.disabled=true;btn.textContent="Saving…"}
-  const j=await api({action:"purchase",reqId:PLAN.req,date:PUR.date,supplier:PLAN.sup,lines:lines});
-  if(!j.ok){if(btn){btn.disabled=false;btn.textContent="✓ Confirm all and save"}return bad(errText(j.error))}
+  const j=await api(isEdit
+    ? {action:"updatepurchase",id:PLAN.editId,reqId:PLAN.req,date:PUR.date,supplier:PLAN.sup,lines:lines}
+    : {action:"purchase",reqId:PLAN.req,date:PUR.date,supplier:PLAN.sup,lines:lines});
+  if(!j.ok){if(btn){btn.disabled=false;btn.textContent=isEdit?"✓ Save purchase changes":"✓ Confirm all and save"}return bad(errText(j.error))}
+  clearStockCache();
   postStockDirty();
-  if(j.repeat)toast("This purchase was already saved. Nothing was added twice.");
-  const [sj,rj]=await Promise.all([api({action:"stockload",fresh:true,today:today()}),api({action:"purchases"})]);
+  if(j.repeat)toast("This purchase update was already saved. Nothing was applied twice.");
+  const [sj,rj]=await Promise.all([api({action:"stockload",fresh:true,today:today()}),api({action:"purchases",limit:60})]);
   if(sj.ok){S=sj;CHK=sj.tocheck||[];ISS=sj.issues||[];RRET=sj.resolvedReturns||[];setCachedStock(sj)}
   if(rj.ok)RECENT=rj.items;
-  const sup=PLAN.sup;PLAN=null;HIST={};
-  PUR={date:today(),supplier:sup,newSupplier:"",lines:[blankLine()]};
+  const sup=PLAN.sup,editedId=PLAN.editId;PLAN=null;HIST={};
+  if(isEdit){
+    PUR=null;
+    toast("Updated purchase "+editedId+".");
+    view="purchases";renderPurchasesView();
+    return;
+  }
+  PUR={editId:"",fromView:"",date:today(),supplier:sup,newSupplier:"",lines:[blankLine()]};
   view="purchase";renderPurchase();
   $("#result").innerHTML=`<div class="card big"><h3>Saved ${esc(j.id)}</h3>
     <table class="t"><tr><th>Product</th><th>Stock</th><th>Avg cost</th><th>Sells at</th></tr>
     ${j.lines.map(r=>`<tr><td><b>${esc(r.id)}</b><br>${esc(r.name)}${r.isNew?" <small>(new)</small>":""}</td><td>${r.before} &rarr; <b>${r.after}</b></td><td style="white-space:nowrap">${tk(r.avg)}</td><td style="white-space:nowrap">${tk(r.price)}</td></tr>`).join("")}</table></div>`;
   $("#result").scrollIntoView({behavior:"smooth"});
 };
-ui.voidP=async id=>{
-  if(!confirm("Void "+id+"? The stock it added is taken off again. The record stays for the history."))return;
+ui.voidP=id=>{
+  const r=(RECENT||[]).find(x=>x.id===id);
+  modal(`<h3>Void / delete purchase?</h3>
+  <div class="warnbox bad" style="margin:10px 0">
+    <b>Warning:</b> Voiding <b>${esc(id)}</b> removes all stock added by this purchase and reverses its cost adjustments. This cannot be undone.
+  </div>
+  ${r?`<p class="sub"><b>${esc(r.supplier||"Supplier")}</b> · ${esc(fmtDMY(r.date))} · ${tk(r.total)}<br>${esc((r.lines||[]).join(", "))}</p>`:""}
+  <label for="voidSpell">To confirm, spell <b>delete</b> or <b>void</b> below:</label>
+  <input id="voidSpell" autocomplete="off" placeholder="Type delete or void" oninput="ui.checkVoidSpell()">
+  <p id="verr" class="err" style="margin-top:8px"></p>
+  <div class="acts">
+    <button class="btn w" id="voidGoBtn" type="button" disabled onclick="ui.confirmVoidP('${esc(id)}')">Void / delete purchase</button>
+    <button class="btn" type="button" onclick="ui.close()">Cancel</button>
+  </div>`);
+};
+ui.checkVoidSpell=()=>{
+  const el=$("#voidSpell"),btn=$("#voidGoBtn"),err=$("#verr");
+  const v=String(el?el.value:"").trim().toLowerCase();
+  if(btn)btn.disabled=!(v==="delete"||v==="void");
+  if(err)err.textContent="";
+};
+ui.confirmVoidP=async id=>{
+  const el=$("#voidSpell"),err=$("#verr"),btn=$("#voidGoBtn");
+  const v=String(el?el.value:"").trim().toLowerCase();
+  if(v!=="delete"&&v!=="void"){
+    if(err)err.textContent="Type \"delete\" or \"void\" exactly to confirm.";
+    return;
+  }
+  if(btn){btn.disabled=true;btn.textContent="Voiding…"}
   const j=await api({action:"voidpurchase",id:id});
-  if(!j.ok)return toast(errText(j.error));
+  if(!j.ok){
+    if(btn){btn.disabled=false;btn.textContent="Void / delete purchase"}
+    if(err)err.textContent=errText(j.error);
+    return;
+  }
+  ui.close();
+  clearStockCache();
+  postStockDirty();
   toast("Voided."+(j.notes&&j.notes.length?" "+j.notes.join(" · "):""));
-  const [sj,rj]=await Promise.all([api({action:"stockload",fresh:true,today:today()}),api({action:"purchases"})]);
+  const [sj,rj]=await Promise.all([api({action:"stockload",fresh:true,today:today()}),api({action:"purchases",limit:60})]);
   if(sj.ok){S=sj;CHK=sj.tocheck||[];ISS=sj.issues||[];RRET=sj.resolvedReturns||[];setCachedStock(sj)}
   if(rj.ok)RECENT=rj.items;
   HIST={};
-  renderPurchase();
+  if(view==="purchase"&&PUR&&PUR.editId===id){PUR=null;view="purchases"}
+  render();
 };
 
 /* ---------- import ---------- */
@@ -1287,7 +1447,7 @@ ui.start();
   }
   document.addEventListener("touchend",onEnd,{passive:true});
   document.addEventListener("touchcancel",onEnd,{passive:true});
-})(async ()=>{HIST={};await load(true);if(!loadErr)toast("Stock refreshed");});
+})(async ()=>{HIST={};if(view==="purchases"){await ui.purchasesView();if(!PERR)toast("Purchases refreshed");return}await load(true);if(!loadErr)toast("Stock refreshed");});
 const PT_BASES={
   paper:{id:"paper",name:"Crisp Paper",bg:"#f4f7fa",card:"#ffffff",hdr:"#ffffff",inp:"#ffffff",line:"#dce4ec",ink:"#1c1b1f",mut:"#5f6368",dark:false},
   snow:{id:"snow",name:"Pure Snow",bg:"#f8f9fb",card:"#ffffff",hdr:"#ffffff",inp:"#ffffff",line:"#e2e6ec",ink:"#161922",mut:"#5b6270",dark:false},

@@ -106,13 +106,14 @@ html.dark .ord-btn.st-cancelled:hover{background:#521a20}
 .ord-btn:hover,.ord-btn:focus-visible{border-color:var(--grn);outline:none}
 .ord-btn:active{transform:scale(.995)}
 .ord-btn .main{min-width:0;flex:1}
-.ord-btn .title{font-weight:700;font-size:15.5px;line-height:1.3;overflow-wrap:anywhere}
-.ord-btn .meta{color:var(--mut);font-size:13px;margin-top:4px;line-height:1.35;overflow-wrap:anywhere}
+.ord-btn .title{font-weight:700;font-size:15.5px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ord-btn .meta{color:var(--mut);font-size:13px;margin-top:4px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ord-btn .st-lbl{font-weight:700}
 .ord-btn .side{text-align:right;flex:none;white-space:nowrap}
 .ord-btn .amt{font-weight:700;font-size:16px;color:inherit}
 .ord-btn .cod{color:var(--mut);font-size:12.5px;margin-top:2px}
 
-.tag{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--bd);color:var(--grn);font-size:11.5px;font-weight:700;margin-left:6px;vertical-align:middle}
+.tag{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--bd);color:var(--grn);font-size:11.5px;font-weight:700;margin-left:6px;vertical-align:middle;white-space:nowrap}
 .tag.sky{background:#bae6fd;color:#0369a1}
 .tag.lime{background:#d9f99d;color:#3f6212}
 .tag.warn{background:#fed7aa;color:#9a3412}
@@ -484,7 +485,7 @@ function renderOrderDetail(flashNote){
     <div class="sum"><span>Phone</span><span>${esc(o.phone||"-")}${o.phone2?" / "+esc(o.phone2):""}</span></div>
     <div class="sum"><span>Address</span><span style="text-align:right;max-width:65%">${esc(o.address||"-")}</span></div>
     <div class="sum m"><span>Order date</span><span>${esc(fmtDMY(o.date))}</span></div>
-    <div class="sum m"><span>Parcel export</span><span>${o.exported?"Exported ("+esc(fmtDMYStamp(o.exported))+")":"Not exported yet"}</span></div>
+    <div class="sum m"><span>Parcel export</span><span id="det_pstatus">${o.exported?"Exported ("+esc(fmtDMYStamp(o.exported))+")":"Not exported yet"}</span></div>
     <div class="sum m"><span>Dispatch status</span><span>${o.packed?"Packed ("+esc(fmtDMYStamp(o.packed))+")":"Not packed yet"}</span></div>
   </div>
 
@@ -522,6 +523,7 @@ function renderOrderDetail(flashNote){
 
   <div class="card"><h3>Order actions</h3>
     <button class="btn p full" type="button" style="margin-bottom:10px" onclick="openEditOrderScreen()">&#9998; Edit order…</button>
+    ${(o.status!=="Cancelled"&&o.status!=="Returned")?`<button class="btn full" type="button" id="det_parcelBtn" style="margin-bottom:10px" onclick="exportDetailOrderParcel()">&#128230; ${o.exported?"Export again for parcel entry (.xlsx)":"Export order for parcel entry (.xlsx)"}</button><p class="hint" id="det_pmsg" style="margin:-2px 0 10px" hidden></p>`:""}
     ${canReturn?`<button class="btn full" type="button" style="margin-bottom:10px" onclick="openReturnScreen()">Return items…</button>`:""}
     ${canCancel?`<button class="btn w full" type="button" id="cancelBtn" style="margin-bottom:10px" onclick="doCancelOrder()">Cancel order (return all to stock)</button>`:""}
     ${o.status==="Partial Return"||o.status==="Returned"?`<p class="hint" style="margin:0 0 10px">Orders with returned items cannot be cancelled.</p>`:""}
@@ -675,29 +677,27 @@ function ensureExcelJS(){
     document.head.appendChild(s);
   });
 }
-async function exportEditedOrderParcel(){
-  if(!EDIT)return;
-  const pmsg=$("#ed_pmsg"),btn=$("#ed_parcelBtn");
-  const setPM=(txt,isErr)=>{if(pmsg){pmsg.style.color=isErr?"var(--bad)":"var(--grn)";pmsg.textContent=txt}};
-  if(EDIT.status==="Cancelled"||EDIT.status==="Returned"){
+async function runOrderParcelExport(opts){
+  const pmsg=$(opts.msgSel),btn=$(opts.btnSel),pst=$(opts.statusSel);
+  const setPM=(txt,isErr)=>{if(pmsg){pmsg.hidden=false;pmsg.style.color=isErr?"var(--bad)":"var(--grn)";pmsg.textContent=txt}};
+  if(opts.status==="Cancelled"||opts.status==="Returned"){
     return setPM("Cancelled or returned orders cannot be exported for parcel entry.",true);
   }
-  const o=EDIT.origOrder;
-  const name=String(EDIT.name||"").trim();
-  const phone=String(EDIT.phone||"").trim();
-  const phone2=String(EDIT.phone2||"").trim();
-  const address=String(EDIT.address||"").trim();
+  const name=String(opts.name||"").trim();
+  const phone=String(opts.phone||"").trim();
+  const phone2=String(opts.phone2||"").trim();
+  const address=String(opts.address||"").trim();
   if(!name||!phone||!address){
     return setPM("Fill in customer name, phone, and address before exporting.",true);
   }
-  const activeItems=(EDIT.items||[]).filter(i=>String(i.name||"").trim()&&(Number(i.qty)||0)>0);
+  const activeItems=(opts.items||[]).filter(i=>String(i.name||"").trim()&&(Number(i.qty)||0)>0);
   if(!activeItems.length){
     return setPM("Add at least one active product with quantity above 0.",true);
   }
-  edCalc();
-  const cod=Math.max(0,(Number(EDIT.total)||0)-(Number(EDIT.advance)||0));
-  const note=activeItems.map(i=>fullItemName(i)+" ×"+(Number(i.qty)||0)).join("; ");
-  const invId=String(EDIT.id||o.id).trim();
+  const cod=Math.max(0,(Number(opts.total)||0)-(Number(opts.advance)||0));
+  const note=activeItems.map(i=>i.label+" ×"+(Number(i.qty)||0)).join("; ");
+  const invId=String(opts.invId||opts.markId||"").trim();
+  let exportedNow=!!opts.exported;
   if(btn){btn.disabled=true;btn.textContent="Preparing Excel…"}
   setPM("Preparing parcel entry file…",false);
   try{
@@ -716,16 +716,14 @@ async function exportEditedOrderParcel(){
     a.download="Pozzo Toys Parcel Entry "+invId+" "+fmtDMY(today())+".xlsx";
     if(document.body&&document.body.appendChild){document.body.appendChild(a);a.click();a.remove()}else a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),4000);
-    const mk=await api({action:"mark",ids:[o.id],today:today()});
+    const mk=await api({action:"mark",ids:[opts.markId||invId],today:today()});
     if(mk&&mk.ok){
       const stamp=mk.stamp||today();
-      EDIT.exported=stamp;
-      o.exported=stamp;
-      EDIT.clearExport=false;
+      exportedNow=true;
+      if(opts.onMarked)opts.onMarked(stamp);
       clearAllMonthCache();
-      postOrderDirty(o.id);
-      const pst=$("#ed_pstatus");
-      if(pst)pst.innerHTML="Parcel export: <b>Exported ("+esc(fmtDMYStamp(stamp))+")</b>";
+      postOrderDirty(opts.markId||invId);
+      if(pst)pst.innerHTML=opts.statusPrefix?opts.statusPrefix+"<b>Exported ("+esc(fmtDMYStamp(stamp))+")</b>":"Exported ("+esc(fmtDMYStamp(stamp))+")";
       setPM("Downloaded parcel entry file for "+invId+" (COD "+tk(cod)+") and updated export stamp.",false);
     }else{
       setPM("Downloaded parcel entry file for "+invId+" (COD "+tk(cod)+").",false);
@@ -733,8 +731,31 @@ async function exportEditedOrderParcel(){
   }catch(err){
     setPM(err&&err.message?err.message:"Could not export parcel file.",true);
   }finally{
-    if(btn){btn.disabled=false;btn.innerHTML="&#128230; "+(EDIT.exported?"Export again for parcel entry (.xlsx)":"Export order for parcel entry (.xlsx)")}
+    if(btn){btn.disabled=false;btn.innerHTML="&#128230; "+(exportedNow?"Export again for parcel entry (.xlsx)":"Export order for parcel entry (.xlsx)")}
   }
+}
+async function exportDetailOrderParcel(){
+  if(!DETAIL||!DETAIL.order)return;
+  const o=DETAIL.order;
+  const items=(o.items||[]).map(it=>({name:it.displayName||it.name||"",label:fullItemName({name:it.displayName||it.name||"",variant:it.variant||""}),qty:Number(it.qty)||0}));
+  return runOrderParcelExport({
+    msgSel:"#det_pmsg",btnSel:"#det_parcelBtn",statusSel:"#det_pstatus",statusPrefix:"",
+    status:o.status,name:o.name,phone:o.phone,phone2:o.phone2,address:o.address,
+    total:o.total,advance:o.advance,items:items,invId:o.id,markId:o.id,exported:o.exported,
+    onMarked:stamp=>{o.exported=stamp;const s=(state.orders||[]).find(x=>x.id===o.id);if(s)s.exported=stamp}
+  });
+}
+async function exportEditedOrderParcel(){
+  if(!EDIT)return;
+  edCalc();
+  const o=EDIT.origOrder;
+  const items=(EDIT.items||[]).map(i=>({name:i.name,label:fullItemName(i),qty:Number(i.qty)||0}));
+  return runOrderParcelExport({
+    msgSel:"#ed_pmsg",btnSel:"#ed_parcelBtn",statusSel:"#ed_pstatus",statusPrefix:"Parcel export: ",
+    status:EDIT.status,name:EDIT.name,phone:EDIT.phone,phone2:EDIT.phone2,address:EDIT.address,
+    total:EDIT.total,advance:EDIT.advance,items:items,invId:EDIT.id||o.id,markId:o.id,exported:EDIT.exported,
+    onMarked:stamp=>{EDIT.exported=stamp;o.exported=stamp;EDIT.clearExport=false}
+  });
 }
 async function submitEditOrder(){
   if(!EDIT)return;
@@ -1232,6 +1253,15 @@ function orderVisualState(o){
   if(o&&o.exported)return "exported";
   return "normal";
 }
+function statusMetaLabel(o){
+  if(!o||typeof o!=="object")return "";
+  const st=String(o.status||"Active").trim();
+  if(st==="Cancelled"||st==="Returned")return st;
+  if(st==="Partial Return"||/partial/i.test(st))return st;
+  if(o.packed)return "Dispatched";
+  if(o.exported)return "Exported";
+  return "";
+}
 function statusTag(oOrSt){
   if(oOrSt&&typeof oOrSt==="object"){
     const o=oOrSt;
@@ -1435,10 +1465,11 @@ function renderOrderButtonsHtml(list){
   }
   return list.map(o=>{
     const vs=orderVisualState(o);
+    const stLbl=statusMetaLabel(o);
     return `<button class="ord-btn st-${vs}" type="button" onclick="openOrderSummary('${esc(o.id)}')">
     <div class="main">
-      <div class="title num">${esc(o.id)}${statusTag(o)} · ${esc(o.name||"Customer")}</div>
-      <div class="meta num">${esc(fmtDMY(o.date))}${o.phone?" · "+esc(o.phone):""}${o.items&&o.items.length?" · "+o.items.length+" item"+(o.items.length===1?"":"s"):""}</div>
+      <div class="title num">${esc(o.id)} · ${esc(o.name||"Customer")}</div>
+      <div class="meta num">${stLbl?`<span class="st-lbl">${esc(stLbl)}</span> · `:""}${esc(fmtDMY(o.date))}${o.phone?" · "+esc(o.phone):""}${o.items&&o.items.length?" · "+o.items.length+" item"+(o.items.length===1?"":"s"):""}</div>
     </div>
     <div class="side num">
       <div class="amt">${tk(o.total)}</div>
